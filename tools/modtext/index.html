@@ -6,8 +6,10 @@
 <title>文本模板图片生成器</title>
 <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
 
-<!-- 🌟 全局配置文件（已分离到 src/config.js） -->
+<!-- 全局配置文件（已分离到 src/config.js） -->
 <script src="src/config.js"></script>
+<!-- 导出轻量后处理 -->
+<script src="src/export-sanitize.js"></script>
 
 <style>
 :root { --panel-bg: #fff; --border-color: #e0e0e0; }
@@ -1955,7 +1957,7 @@ async function exportImage() {
         els.exportBtn.textContent = originalText;
     };
 
-    canvas.toBlob((blob) => {
+    const handleBlob = (blob) => {
         if (!blob) {
             alert('导出失败，请重试。');
             finish();
@@ -1972,7 +1974,17 @@ async function exportImage() {
 
         setTimeout(() => URL.revokeObjectURL(url), 5000);
         finish();
-    }, 'image/png');
+    };
+
+    if (window.ExportSanitize && typeof window.ExportSanitize.exportSanitizedPngBlob === 'function') {
+        const blob = await window.ExportSanitize.exportSanitizedPngBlob(canvas, {
+            delta: 1,
+            stride: 2
+        });
+        handleBlob(blob);
+    } else {
+        canvas.toBlob(handleBlob, 'image/png');
+    }
 }
 
 /* =========================================================
