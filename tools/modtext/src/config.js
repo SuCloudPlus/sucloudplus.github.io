@@ -157,8 +157,8 @@ window.APP_CONFIG = {
 
             // ---------- 单行短句 ----------
             1 : { name: "单字",       rows: 1, fontSize: 230, textRatio: 0.80, blockOffsetY: -45 },
-            2 : { name: "一行两字",   rows: 1, fontSize: 172, textRatio: 0.80, textYOffset: -4, blockOffsetY: -40 },
-            3 : { name: "一行三字",   rows: 1, fontSize: 135, textRatio: 0.82, textYOffset: -4, blockOffsetY: -40 },
+            2 : { name: "一行两字",   rows: 1, fontSize: 172, textRatio: 0.80, textYOffset: -2, blockOffsetY: -40 },
+            3 : { name: "一行三字",   rows: 1, fontSize: 135, textRatio: 0.82, textYOffset: -2, blockOffsetY: -40 },
 
             4 : { name: "一行四字",   rows: 1, fontSize: 135, blockOffsetY: -40,
                   borderWidth: 1.5, dashWidth: 1.5, dashDensity: 4 },
