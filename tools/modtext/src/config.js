@@ -110,7 +110,7 @@ window.APP_CONFIG = {
         lineGap      : 0,
 
         // 微调（px）
-        textYOffset  : 5,      // 文字在格子内的垂直微调
+        textYOffset  : 3,      // 文字在格子内的垂直微调
         blockOffsetY : 0,      // 整体在画布内的上下偏移
 
         // 线条
