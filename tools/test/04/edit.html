@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>写文章</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<header class="shell" id="shell"></header>
+
+<div class="wrap">
+  <div id="crumbs"></div>
+  <div id="notice"></div>
+
+  <div id="editor" style="display:none">
+    <div class="editor-top">
+      <input class="title-input" id="f-title" placeholder="无标题文章" autocomplete="off">
+      <button class="btn" id="btn-cancel">取消</button>
+      <button class="btn btn-primary" id="btn-save">保存</button>
+    </div>
+
+    <details class="meta-box" id="meta-box" open>
+      <summary id="meta-summary">文章信息</summary>
+      <div class="meta-inner">
+        <div class="row">
+          <div class="field">
+            <label>文集</label>
+            <select id="f-book"></select>
+          </div>
+          <div class="field">
+            <label>卷</label>
+            <select id="f-volume"></select>
+          </div>
+          <div class="field" style="flex:0 0 120px">
+            <label>章节序号</label>
+            <input type="number" id="f-order" placeholder="可空">
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="field" style="flex:2">
+            <label>标签（逗号分隔）</label>
+            <input type="text" id="f-tags" placeholder="小说, 随笔">
+          </div>
+          <div class="field" style="flex:3">
+            <label>摘要（可选，显示在列表里）</label>
+            <input type="text" id="f-summary" placeholder="一句话概括">
+          </div>
+        </div>
+
+        <div class="row" style="align-items:center">
+          <div class="field" style="flex:0 0 auto">
+            <label class="check" style="margin:0">
+              <input type="checkbox" id="f-locked"> 加密这篇
+            </label>
+          </div>
+          <div class="field" id="pwd-wrap" style="display:none">
+            <label>本篇独立密码（留空则用站点密码）</label>
+            <input type="password" id="f-password" placeholder="可留空">
+          </div>
+          <div class="field" id="hint-wrap" style="display:none">
+            <label>密码提示（可选）</label>
+            <input type="text" id="f-hint" placeholder="给读者的提示">
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <div class="editor-shell">
+      <div class="toolbar">
+        <select class="tb-select" id="tb-block" title="段落格式">
+          <option value="0">正文</option>
+          <option value="1">标题 1</option>
+          <option value="2">标题 2</option>
+          <option value="3">标题 3</option>
+          <option value="4">标题 4</option>
+          <option value="5">标题 5</option>
+          <option value="6">标题 6</option>
+        </select>
+
+        <span class="tb-sep"></span>
+
+        <div class="tb-group">
+          <button class="tb-btn" data-cmd="bold" title="粗体（Ctrl+B）"><b>B</b></button>
+          <button class="tb-btn" data-cmd="italic" title="斜体（Ctrl+I）"><i>I</i></button>
+          <button class="tb-btn" data-cmd="strike" title="删除线"><s>S</s></button>
+          <button class="tb-btn" data-cmd="code" title="行内代码">&lt;/&gt;</button>
+        </div>
+
+        <span class="tb-sep"></span>
+
+        <div class="tb-group">
+          <button class="tb-btn" data-cmd="quote" title="引用">引用</button>
+          <button class="tb-btn" data-cmd="ul" title="无序列表">• 列表</button>
+          <button class="tb-btn" data-cmd="ol" title="有序列表">1. 列表</button>
+        </div>
+
+        <span class="tb-sep"></span>
+
+        <div class="tb-group">
+          <button class="tb-btn" data-cmd="link" title="链接（Ctrl+K）">链接</button>
+          <button class="tb-btn" data-cmd="image" title="图片">图片</button>
+          <button class="tb-btn" data-cmd="table" title="表格">表格</button>
+          <button class="tb-btn" data-cmd="hr" title="分割线">分隔线</button>
+        </div>
+
+        <span class="tb-spacer"></span>
+
+        <select class="tb-select" id="tb-size" title="正文字号">
+          <option value="sm">小字</option>
+          <option value="md" selected>标准</option>
+          <option value="lg">大字</option>
+          <option value="xl">特大</option>
+        </select>
+        <select class="tb-select" id="tb-font" title="正文字体">
+          <option value="sans" selected>系统黑体</option>
+          <option value="serif">宋体</option>
+          <option value="mono">等宽</option>
+        </select>
+
+        <div class="modes">
+          <button data-mode="edit" class="on">编辑</button>
+          <button data-mode="split">分屏</button>
+          <button data-mode="preview" id="btn-preview">预览</button>
+        </div>
+      </div>
+
+      <div class="panes m-edit" id="panes">
+        <div class="pane pane-edit">
+          <textarea class="editor" id="f-text" spellcheck="false" placeholder="用 Markdown 写。工具栏可以插入标题、列表、链接、图片。"></textarea>
+        </div>
+        <div class="pane pane-view">
+          <div class="markdown prose" id="preview-body" data-size="md" data-font="sans"></div>
+        </div>
+      </div>
+
+      <div class="editor-foot">
+        <span id="word-count">0 字</span>
+        <span id="save-state"></span>
+        <span class="hint" style="font-size:12px">Ctrl/⌘ + S 保存 · Tab 缩进 · 列表回车自动续行</span>
+        <span class="grow"></span>
+        <a class="btn btn-sm" id="btn-read" href="#" style="display:none">阅读</a>
+        <button class="btn btn-sm btn-danger" id="btn-delete" style="display:none">删除</button>
+      </div>
+    </div>
+
+    <div class="status-line" id="status"></div>
+  </div>
+</div>
+
+<script src="assets/pq.js"></script>
+<script src="assets/config.js"></script>
+<script src="assets/kdf.js"></script>
+<script src="assets/crypto.js"></script>
+<script src="assets/auth.js"></script>
+<script src="assets/gist.js"></script>
+<script src="assets/store.js"></script>
+<script src="assets/md.js"></script>
+<script src="assets/ui.js"></script>
+<script src="assets/shell.js"></script>
+<script src="assets/editor.js"></script>
+<script>
+(function () {
+  var editingId = UI.param('a');
+  if (editingId === 'new') editingId = null;
+
+  var IDX = null;
+  var origin = null;
+  var curBook = '';
+  var curVolume = '';
+  var ed = null;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var editorBox = $('editor');
+
+  /* ---------- 登录检查 ---------- */
+
+  async function gateCheck() {
+    await Auth.restore().catch(function () { return false; });
+    if (Auth.isLoggedIn()) {
+      editorBox.style.display = '';
+      return true;
+    }
+    var next = location.pathname + location.search;
+    location.replace('login.html?next=' + encodeURIComponent(next));
+    return false;
+  }
+
+  /* ---------- 文集 / 卷 ---------- */
+
+  function fillBooks() {
+    var sel = $('f-book');
+    var books = Store.books();
+    var html = '<option value="">（不归入文集）</option>';
+    books.forEach(function (b) {
+      html += '<option value="' + b.id + '">' + UI.esc(b.title) + '</option>';
+    });
+    html += '<option value="__new">＋ 新建文集…</option>';
+    sel.innerHTML = html;
+    sel.value = curBook || '';
+  }
+
+  function fillVolumes() {
+    var sel = $('f-volume');
+    var vols = curBook ? Store.volumes(curBook) : [];
+    var html = '<option value="">（不分卷）</option>';
+    vols.forEach(function (v) {
+      html += '<option value="' + v.id + '">' + UI.esc(v.title) + '</option>';
+    });
+    if (curBook) html += '<option value="__new">＋ 新建卷…</option>';
+    sel.innerHTML = html;
+    sel.disabled = !curBook;
+    sel.value = curVolume || '';
+  }
+
+  $('f-book').onchange = async function () {
+    var v = this.value;
+    if (v === '__new') {
+      var name = await UI.ask('新建文集', { placeholder: '文集名称' });
+      if (!name) { fillBooks(); return; }
+      var b = Store.ensureBook(name);
+      await Store.saveIndex();
+      curBook = b.id;
+      curVolume = '';
+      fillBooks();
+      fillVolumes();
+      return;
+    }
+    curBook = v;
+    curVolume = '';
+    fillVolumes();
+  };
+
+  $('f-volume').onchange = async function () {
+    var v = this.value;
+    if (v === '__new') {
+      var name = await UI.ask('新建卷', { placeholder: '卷名，例如 第一卷' });
+      if (!name) { fillVolumes(); return; }
+      var vol = Store.ensureVolume(curBook, name);
+      await Store.saveIndex();
+      curVolume = vol.id;
+      fillVolumes();
+      return;
+    }
+    curVolume = v;
+  };
+
+  /* ---------- 解锁 ---------- */
+
+  async function decryptOrigin(r) {
+    var wrap = r.meta.wrap;
+    if (!wrap) throw new Error('缺少解密参数，无法编辑');
+    var dek;
+    if (wrap.mode === 'pwd') {
+      var pw = await UI.ask('这篇设置了独立密码', { type: 'password', desc: r.meta.hint || '' });
+      if (pw == null) throw new Error('CANCEL');
+      dek = await Sec.unwrapDEKWithPassword(pw, wrap);
+    } else {
+      var sk = Sec.loadSession();
+      if (!sk) {
+        var p = await UI.ask('输入内容密码', { type: 'password', desc: '编辑加密文章需要先解锁。' });
+        if (p == null) throw new Error('CANCEL');
+        sk = await Sec.openVault(p);
+        Sec.saveSession(sk);
+      }
+      dek = await Sec.unwrapDEK(sk, wrap);
+    }
+    return Sec.decryptBody(r.meta.content.iv, Sec.unb64(r.raw), dek);
+  }
+
+  /* ---------- 启动 ---------- */
+
+  async function boot() {
+    if (!(await gateCheck())) return;
+
+    Shell.mount({ current: 'edit' });
+
+    if (!window.SITE || !SITE.indexGistId) {
+      $('notice').innerHTML = '<div class="notice">站点还没初始化，先打开 <a href="setup.html">setup.html</a>。</div>';
+      return;
+    }
+
+    try {
+      IDX = await Store.load();
+    } catch (e) {
+      $('notice').innerHTML = '<div class="notice">索引读取失败：' + UI.esc(e.message) + '</div>';
+      return;
+    }
+
+    if (editingId) {
+      $('btn-delete').style.display = '';
+      $('btn-read').style.display = '';
+      $('btn-read').href = 'read.html?a=' + encodeURIComponent(editingId);
+
+      UI.setStatus($('status'), '正在读取原文…');
+      try {
+        origin = await Store.readArticle(editingId);
+      } catch (e) {
+        UI.setStatus($('status'), '读取失败：' + e.message, 'error');
+        return;
+      }
+
+      var e2 = origin.entry;
+      var text = origin.raw;
+      if (origin.enc) {
+        try {
+          text = await decryptOrigin(origin);
+        } catch (e) {
+          if (e.message === 'CANCEL') { location.href = 'read.html?a=' + encodeURIComponent(editingId); return; }
+          UI.setStatus($('status'), '解密失败：' + e.message, 'error');
+          return;
+        }
+      }
+
+      $('f-title').value = e2.title || '';
+      $('f-text').value = text;
+      $('f-tags').value = (e2.tags || []).join(', ');
+      $('f-summary').value = e2.summary || '';
+      $('f-order').value = e2.order == null ? '' : e2.order;
+      $('f-locked').checked = !!e2.locked;
+      $('f-hint').value = e2.hint || '';
+      $('f-password').value = '';
+      curBook = e2.book || '';
+      curVolume = e2.volume || '';
+      togglePwd();
+      UI.setStatus($('status'), '已载入' + (origin.cached ? '（缓存）' : ''));
+      Shell.setCrumbs([
+        { t: '首页', href: 'index.html' },
+        { t: e2.title || '文章', href: 'read.html?a=' + encodeURIComponent(editingId) },
+        { t: '编辑' }
+      ]);
+    } else {
+      Shell.setCrumbs([{ t: '首页', href: 'index.html' }, { t: '写文章' }]);
+    }
+
+    fillBooks();
+    fillVolumes();
+
+    var st = (origin && origin.meta && origin.meta.style) || { size: 'md', font: 'sans' };
+    ed = Editor.init({
+      textarea: $('f-text'),
+      preview: $('preview-body'),
+      panes: $('panes'),
+      mode: 'edit',
+      onChange: function (v) {
+        $('word-count').textContent = v.length + ' 字';
+        $('save-state').textContent = '';
+      }
+    });
+    ed.setStyle(st);
+    $('word-count').textContent = $('f-text').value.length + ' 字';
+  }
+
+  /* ---------- 交互 ---------- */
+
+  function togglePwd() {
+    var on = $('f-locked').checked;
+    $('pwd-wrap').style.display = on ? '' : 'none';
+    $('hint-wrap').style.display = on ? '' : 'none';
+  }
+
+  $('f-locked').onchange = togglePwd;
+
+  async function save() {
+    var title = $('f-title').value.trim();
+    if (!title) { UI.toast('先写个标题', 'error'); $('f-title').focus(); return; }
+    if (!$('f-text').value.trim()) { UI.toast('正文是空的', 'error'); $('f-text').focus(); return; }
+
+    var locked = $('f-locked').checked;
+    var pwd = $('f-password').value;
+
+    $('btn-save').disabled = true;
+    $('save-state').textContent = locked ? '加密并上传…' : '上传中…';
+
+    try {
+      var res = await Store.saveArticle({
+        id: editingId,
+        title: title,
+        bookId: curBook,
+        volumeId: curVolume,
+        order: $('f-order').value === '' ? null : Number($('f-order').value),
+        tags: $('f-tags').value.split(',').map(function (s) { return s.trim(); }).filter(Boolean),
+        summary: $('f-summary').value.trim(),
+        text: $('f-text').value,
+        locked: locked,
+        password: locked ? pwd : '',
+        hint: $('f-hint').value.trim(),
+        style: { size: ed ? ed.size() : 'md', font: ed ? ed.font() : 'sans' }
+      });
+      UI.toast('已保存');
+      location.href = 'read.html?a=' + encodeURIComponent(res.id);
+    } catch (e) {
+      $('save-state').textContent = '';
+      UI.setStatus($('status'), '保存失败：' + e.message, 'error');
+      UI.toast('保存失败', 'error');
+    } finally {
+      $('btn-save').disabled = false;
+    }
+  }
+
+  $('btn-save').onclick = save;
+
+  $('btn-cancel').onclick = function () {
+    if (editingId) location.href = 'read.html?a=' + encodeURIComponent(editingId);
+    else location.href = 'index.html';
+  };
+
+  $('btn-delete').onclick = async function () {
+    if (!editingId) return;
+    var ok = await UI.confirmBox('删除后 gist 会被一并删除，无法恢复。确定吗？');
+    if (!ok) return;
+    try {
+      await Store.removeArticle(editingId);
+      UI.toast('已删除');
+      location.href = 'index.html';
+    } catch (e) {
+      UI.toast('删除失败：' + e.message, 'error');
+    }
+  };
+
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      save();
+    }
+  });
+
+  // 打开「文章信息」时不再遮挡正文
+  $('f-title').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); $('f-text').focus(); }
+  });
+
+  boot();
+})();
+</script>
+</body>
+</html>
