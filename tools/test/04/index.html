@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>加载中…</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <h1 id="site-title">我的个人博客</h1>
+    <span class="grow"></span>
+    <input type="search" id="q" placeholder="搜索标题 / 标签">
+    <button class="btn" id="btn-unlock">内容密码</button>
+    <a class="btn btn-primary" href="edit.html">写文章</a>
+  </div>
+
+  <div id="notice"></div>
+
+  <div class="layout">
+    <aside class="tree" id="tree"></aside>
+    <main>
+      <div class="list" id="list"><p style="color:#667085">正在读取索引…</p></div>
+      <div class="status-line" id="status"></div>
+    </main>
+  </div>
+</div>
+
+<script src="assets/pq.js"></script>
+<script src="assets/config.js"></script>
+<script src="assets/crypto.js"></script>
+<script src="assets/gist.js"></script>
+<script src="assets/store.js"></script>
+<script src="assets/md.js"></script>
+<script src="assets/ui.js"></script>
+<script>
+(function () {
+  var IDX = null;
+  var cur = { type: 'all', book: null, volume: null };
+  var q = '';
+  var unlocked = false;
+
+  var elTree = document.getElementById('tree');
+  var elList = document.getElementById('list');
+  var elStatus = document.getElementById('status');
+  var elNotice = document.getElementById('notice');
+  var elTitle = document.getElementById('site-title');
+
+  function counts() {
+    var all = Object.keys(IDX.articles).length;
+    var loose = Object.keys(IDX.articles).filter(function (k) { return !IDX.articles[k].book; }).length;
+    return { all: all, loose: loose };
+  }
+
+  function articleCount(filter) {
+    return Store.articles(filter).length;
+  }
+
+  /* ---------- 目录树 ---------- */
+
+  function renderTree() {
+    var c = counts();
+    var html = '<ul>';
+    html += nodeBtn('all', '全部文章', c.all, cur.type === 'all');
+    if (c.loose) html += nodeBtn('loose', '散篇', c.loose, cur.type === 'loose');
+
+    var books = Store.books();
+    if (books.length) {
+      html += '<li><div class="node folder" style="cursor:default">文集</div><ul>';
+      books.forEach(function (b) {
+        var active = cur.type === 'book' && cur.book === b.id;
+        html += nodeBtn('book', UI.esc(b.title), articleCount({ book: b.id }), active, b.id);
+        var vols = Store.volumes(b.id);
+        if (vols.length) {
+          html += '<ul>';
+          vols.forEach(function (v) {
+            var act = cur.type === 'volume' && cur.volume === v.id;
+            html += nodeBtn('volume', UI.esc(v.title), articleCount({ book: b.id, volume: v.id }), act, b.id, v.id);
+          });
+          html += '</ul>';
+        }
+      });
+      html += '</ul></li>';
+    }
+    html += '</ul>';
+    elTree.innerHTML = html;
+
+    UI.qsa('.node', elTree).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var t = btn.dataset.type;
+        cur = { type: t, book: btn.dataset.book || null, volume: btn.dataset.volume || null };
+        renderTree();
+        renderList();
+      });
+    });
+  }
+
+  function nodeBtn(type, label, count, active, book, volume) {
+    return '<li><button class="node' + (active ? ' active' : '') + '"' +
+      ' data-type="' + type + '"' +
+      (book ? ' data-book="' + book + '"' : '') +
+      (volume ? ' data-volume="' + volume + '"' : '') +
+      '><span>' + label + '</span><span class="count">' + count + '</span></button></li>';
+  }
+
+  /* ---------- 文章列表 ---------- */
+
+  function filterOf() {
+    if (cur.type === 'book') return { book: cur.book, q: q };
+    if (cur.type === 'volume') return { book: cur.book, volume: cur.volume, q: q };
+    if (cur.type === 'loose') return { loose: true, q: q };
+    return { q: q };
+  }
+
+  function renderList() {
+    var list = Store.articles(filterOf());
+    if (!list.length) {
+      elList.innerHTML = '<div class="card"><p style="color:#667085;margin:0">' +
+        (q ? '没有匹配的文章' : '这里还没有文章，点右上角「写文章」开始。') + '</p></div>';
+      return;
+    }
+    var html = '';
+    list.forEach(function (a) {
+      var lockBadge = a.locked
+        ? '<span class="badge-lock">🔒 加密</span>'
+        : '<span class="badge-open">公开</span>';
+      var tags = (a.tags || []).map(function (t) { return '<span class="tag">' + UI.esc(t) + '</span>'; }).join(' ');
+      html += '<div class="card">' +
+        '<h2><a href="read.html?a=' + encodeURIComponent(a.id) + '">' + UI.esc(a.title) + '</a></h2>' +
+        '<div class="meta">' +
+          '<span>' + UI.fmtDate(a.date) + '</span>' + lockBadge +
+          (a.words ? '<span>' + a.words + ' 字</span>' : '') +
+          (a.parts > 1 ? '<span>' + a.parts + ' 个分片</span>' : '') +
+          tags +
+        '</div>' +
+        (a.summary ? '<p class="summary">' + UI.esc(a.summary) + '</p>' : '') +
+        '</div>';
+    });
+    elList.innerHTML = html;
+  }
+
+  /* ---------- 解锁 ---------- */
+
+  function refreshUnlockBtn() {
+    var anyLocked = Object.keys(IDX.articles).some(function (k) { return IDX.articles[k].locked; });
+    var btn = document.getElementById('btn-unlock');
+    if (!anyLocked) { btn.style.display = 'none'; return; }
+    btn.style.display = '';
+    btn.textContent = unlocked ? '已解锁 · 锁定' : '内容密码';
+    btn.onclick = function () {
+      if (unlocked) {
+        Sec.clearSession();
+        unlocked = false;
+        UI.toast('已锁定');
+        refreshUnlockBtn();
+        return;
+      }
+      UI.ask('输入内容密码', { type: 'password', desc: '用于解开本站加密文章，仅保存在本标签页内存中。' })
+        .then(function (pw) {
+          if (!pw) return;
+          return Sec.openVault(pw).then(function (sk) {
+            Sec.saveSession(sk);
+            unlocked = true;
+            UI.toast('已解锁');
+            refreshUnlockBtn();
+          }).catch(function () {
+            UI.toast('密码不正确', 'error');
+          });
+        });
+    };
+  }
+
+  /* ---------- 启动 ---------- */
+
+  async function boot(force) {
+    if (!window.SITE || !SITE.indexGistId) {
+      elNotice.innerHTML = '<div class="notice">站点还没初始化：先打开 <a href="setup.html">setup.html</a> 生成密钥和索引 gist，再把生成的配置粘贴进 <code>assets/config.js</code>。</div>';
+      elList.innerHTML = '';
+      return;
+    }
+    elStatus.textContent = '正在读取索引…';
+    try {
+      IDX = await Store.load({ force: !!force });
+      document.title = (IDX.site && IDX.site.title) || '我的博客';
+      elTitle.textContent = document.title;
+      unlocked = !!Sec.loadSession();
+      renderTree();
+      renderList();
+      refreshUnlockBtn();
+      UI.setStatus(elStatus, '索引更新于 ' + UI.fmtDateTime(IDX.site && IDX.site.updated) +
+        (location.protocol === 'file:' ? '　⚠ 建议用本地服务器预览' : ''));
+      setTimeout(function () { UI.setStatus(elStatus, UI.rateText() || '索引已缓存'); }, 1200);
+    } catch (e) {
+      if (e.message === 'NO_INIT') return;
+      elList.innerHTML = '<div class="card"><p style="color:#d92d20;margin:0">加载失败：' + UI.esc(e.message) + '</p></div>';
+      UI.setStatus(elStatus, 'API 剩余额度见控制台', 'error');
+    }
+  }
+
+  document.getElementById('q').addEventListener('input', function (e) {
+    q = e.target.value.trim();
+    if (IDX) renderList();
+  });
+
+  boot(false);
+})();
+</script>
+</body>
+</html>
