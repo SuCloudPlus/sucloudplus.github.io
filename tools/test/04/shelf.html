@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>书架</title>
+<link rel="icon" href="data:,">
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<header class="shell" id="shell"></header>
+<div class="crumbs-host"><div id="crumbs"></div></div>
+
+<div class="wrap">
+  <div id="notice"></div>
+
+  <div class="page-head">
+    <h1 id="page-title">文集</h1>
+    <p class="sub" id="page-sub"></p>
+  </div>
+
+  <section id="body"></section>
+  <div class="status-line" id="status"></div>
+</div>
+
+<script src="assets/pq.js"></script>
+<script src="assets/config.js"></script>
+<script src="assets/kdf.js"></script>
+<script src="assets/crypto.js"></script>
+<script src="assets/auth.js"></script>
+<script src="assets/gist.js"></script>
+<script src="assets/store.js"></script>
+<script src="assets/md.js"></script>
+<script src="assets/ui.js"></script>
+<script src="assets/shell.js"></script>
+<script>
+(function () {
+  var IDX = null;
+  var t = 'books'; // books | loose
+
+  var elBody = document.getElementById('body');
+  var elStatus = document.getElementById('status');
+  var elNotice = document.getElementById('notice');
+  var elTitle = document.getElementById('page-title');
+  var elSub = document.getElementById('page-sub');
+
+  function readParams() {
+    var p = new URLSearchParams(location.search);
+    t = p.get('t') === 'loose' ? 'loose' : 'books';
+  }
+
+  /* ---------- 文集 ---------- */
+
+  function bookCard(b) {
+    var list = Store.articles({ book: b.id });
+    var vols = Store.volumes(b.id);
+    var lockN = list.filter(function (a) { return a.locked; }).length;
+    return '<a class="book-card" href="group.html?t=book&id=' + encodeURIComponent(b.id) + '">' +
+      '<div class="book-kicker">文集</div>' +
+      '<div class="book-title">' + UI.esc(b.title) + '</div>' +
+      '<div class="book-meta">' + vols.length + ' 卷 · ' + list.length + ' 篇' +
+        (lockN ? ' · ' + lockN + ' 加密' : '') + '</div>' +
+      (b.desc ? '<div class="book-desc">' + UI.esc(b.desc) + '</div>' : '') +
+      '<div class="book-open">查看目录 →</div>' +
+      '</a>';
+  }
+
+  function renderBooks() {
+    elTitle.textContent = '文集';
+    var books = Store.books();
+    var total = books.reduce(function (s, b) { return s + Store.articles({ book: b.id }).length; }, 0);
+    elSub.textContent = books.length ? books.length + ' 本文集，共 ' + total + ' 篇' : '还没有文集';
+
+    if (!books.length) {
+      elBody.innerHTML = '<div class="empty">还没有文集。在「写文章」里把文章归到一本新文集下就能建起来。</div>';
+      return;
+    }
+    elBody.innerHTML = '<div class="book-grid">' + books.map(bookCard).join('') + '</div>';
+  }
+
+  /* ---------- 散章 ---------- */
+
+  function collCard(c) {
+    var list = Store.articles({ collection: c.id });
+    return '<a class="book-card" href="group.html?t=coll&id=' + encodeURIComponent(c.id) + '">' +
+      '<div class="book-kicker">合集</div>' +
+      '<div class="book-title">' + UI.esc(c.title) + '</div>' +
+      '<div class="book-meta">' + list.length + ' 节</div>' +
+      (c.desc ? '<div class="book-desc">' + UI.esc(c.desc) + '</div>' : '') +
+      '<div class="book-open">按顺序阅读 →</div>' +
+      '</a>';
+  }
+
+  function looseCard(a) {
+    var c = a.collection ? Store.collection(a.collection) : null;
+    return '<article class="card">' +
+      '<h2><a href="read.html?a=' + encodeURIComponent(a.id) + '">' + UI.esc(a.title) + '</a></h2>' +
+      '<div class="meta">' +
+        '<span>' + UI.fmtDate(a.date) + '</span>' +
+        (a.locked ? '<span class="badge-lock">加密</span>' : '<span class="badge-open">公开</span>') +
+        (c ? '<span>' + UI.esc(c.title) + (a.part ? ' · 第 ' + a.part + ' 节' : '') + '</span>' : '') +
+        (a.words ? '<span>' + a.words + ' 字</span>' : '') +
+      '</div>' +
+      (a.summary ? '<p class="summary">' + UI.esc(a.summary) + '</p>' : '') +
+      '</article>';
+  }
+
+  function renderLoose() {
+    elTitle.textContent = '散章';
+    var colls = Store.collections();
+    var loose = Store.articles({ loose: true });
+    var inColl = loose.filter(function (a) { return !!a.collection; });
+    var alone = loose.filter(function (a) { return !a.collection; });
+
+    elSub.textContent = loose.length + ' 篇散章' + (colls.length ? '，' + colls.length + ' 个合集' : '');
+
+    var html = '';
+    if (colls.length) {
+      html += '<div class="section-head"><h3>合集</h3><span class="more">按小节顺序排列</span></div>';
+      html += '<div class="book-grid">' + colls.map(collCard).join('') + '</div>';
+    }
+    if (alone.length) {
+      html += '<div class="section-head"><h3>未归类</h3><span class="more">' + alone.length + ' 篇</span></div>';
+      html += '<div class="list">' + alone.map(function (a, i) {
+        var s = looseCard(a);
+        return i === 0 ? s.replace('class="card"', 'class="card first"') : s;
+      }).join('') + '</div>';
+    }
+    if (!loose.length) {
+      html = '<div class="empty">还没有散章。文集里的章节算在文集下面，不算散章。</div>';
+    }
+    elBody.innerHTML = html;
+
+    if (!colls.length && inColl.length) {
+      // 理论上不会走到（合集必有定义），留一个兜底提示
+      elBody.insertAdjacentHTML('beforeend',
+        '<div class="status-line">有 ' + inColl.length + ' 篇找不到所属合集，可在编辑器里重新指定。</div>');
+    }
+  }
+
+  /* ---------- 启动 ---------- */
+
+  async function boot() {
+    if (!window.SITE || !SITE.indexGistId) {
+      Shell.mount({ current: t });
+      elNotice.innerHTML = '<div class="notice">站点还没初始化：先打开 <a href="setup.html">setup.html</a>。</div>';
+      return;
+    }
+
+    await Auth.restore().catch(function () { return false; });
+    Shell.mount({ current: t === 'loose' ? 'loose' : 'books' });
+    Shell.setCrumbs([
+      { t: '全部文章', href: 'index.html' },
+      { t: t === 'loose' ? '散章' : '文集' }
+    ]);
+
+    elStatus.textContent = '正在读取索引…';
+    try {
+      IDX = await Store.load();
+      Shell.setTitle((IDX.site && IDX.site.title) || '我的博客');
+      document.title = (t === 'loose' ? '散章' : '文集') + ' · ' +
+        ((IDX.site && IDX.site.title) || '我的博客');
+      if (t === 'loose') renderLoose(); else renderBooks();
+      UI.setStatus(elStatus, UI.rateText() || '', '');
+    } catch (e) {
+      elBody.innerHTML = '<div class="empty" style="color:var(--danger)">加载失败：' + UI.esc(e.message) + '</div>';
+    }
+  }
+
+  readParams();
+  boot();
+})();
+</script>
+</body>
+</html>

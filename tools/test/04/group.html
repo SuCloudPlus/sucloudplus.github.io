@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>目录</title>
+<link rel="icon" href="data:,">
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<header class="shell" id="shell"></header>
+<div class="crumbs-host"><div id="crumbs"></div></div>
+
+<div class="wrap">
+  <div id="notice"></div>
+
+  <div class="page-head">
+    <div class="kicker" id="kicker">文集</div>
+    <h1 id="page-title">…</h1>
+    <p class="sub" id="page-sub"></p>
+    <div class="head-actions" id="head-actions"></div>
+  </div>
+
+  <section id="body"></section>
+  <div class="status-line" id="status"></div>
+</div>
+
+<script src="assets/pq.js"></script>
+<script src="assets/config.js"></script>
+<script src="assets/kdf.js"></script>
+<script src="assets/crypto.js"></script>
+<script src="assets/auth.js"></script>
+<script src="assets/gist.js"></script>
+<script src="assets/store.js"></script>
+<script src="assets/md.js"></script>
+<script src="assets/ui.js"></script>
+<script src="assets/shell.js"></script>
+<script>
+(function () {
+  var IDX = null;
+  var t = 'book';   // book | coll
+  var id = '';
+
+  var elBody = document.getElementById('body');
+  var elStatus = document.getElementById('status');
+  var elNotice = document.getElementById('notice');
+  var elKicker = document.getElementById('kicker');
+  var elTitle = document.getElementById('page-title');
+  var elSub = document.getElementById('page-sub');
+  var elActions = document.getElementById('head-actions');
+
+  function readParams() {
+    var p = new URLSearchParams(location.search);
+    t = p.get('t') === 'coll' ? 'coll' : 'book';
+    id = p.get('id') || '';
+  }
+
+  function row(a, idx, label) {
+    return '<li class="toc-row">' +
+      '<a href="read.html?a=' + encodeURIComponent(a.id) + '">' +
+        (label != null ? '<span class="num">' + label + '</span>' : '') +
+        '<span class="ti">' + UI.esc(a.title) + '</span>' +
+        (a.locked ? '<span class="badge-lock">加密</span>' : '') +
+      '</a></li>';
+  }
+
+  /* ---------- 文集 ---------- */
+
+  function renderBook() {
+    var b = Store.books().find(function (x) { return x.id === id; });
+    if (!b) {
+      elBody.innerHTML = '<div class="empty">找不到这本文集，可能已经被删掉了。</div>';
+      return;
+    }
+
+    var vols = Store.volumes(b.id);
+    var list = Store.articles({ book: b.id });
+    elKicker.textContent = '文集';
+    elTitle.textContent = b.title;
+    elSub.textContent = vols.length + ' 卷 · ' + list.length + ' 篇' +
+      (b.desc ? ' · ' + b.desc : '');
+    document.title = b.title;
+
+    if (Auth.isLoggedIn()) {
+      elActions.innerHTML = '<a class="btn btn-sm" href="edit.html?book=' + encodeURIComponent(b.id) + '">＋ 写新章</a>';
+    }
+
+    if (!list.length) {
+      elBody.innerHTML = '<div class="empty">这本文集还没有章节。</div>';
+      return;
+    }
+
+    var orphan = list.filter(function (a) { return !a.volume; });
+    var html = '';
+
+    vols.forEach(function (v, vi) {
+      var chs = Store.articles({ book: b.id, volume: v.id });
+      html += '<div class="vol">' +
+        '<div class="vol-head"><h3>' + UI.esc(v.title) + '</h3>' +
+        '<span class="n">' + chs.length + ' 篇</span></div>' +
+        (chs.length
+          ? '<ol class="toc-list">' + chs.map(function (a, i) { return row(a, i, i + 1); }).join('') + '</ol>'
+          : '<div class="vol-empty">这一卷还是空的。</div>') +
+        '</div>';
+    });
+
+    if (orphan.length) {
+      html += '<div class="vol"><div class="vol-head"><h3>未分卷</h3>' +
+        '<span class="n">' + orphan.length + ' 篇</span></div>' +
+        '<ol class="toc-list">' + orphan.map(function (a, i) { return row(a, i, i + 1); }).join('') + '</ol></div>';
+    }
+    elBody.innerHTML = html;
+  }
+
+  /* ---------- 合集 ---------- */
+
+  function renderColl() {
+    var c = Store.collection(id);
+    if (!c) {
+      elBody.innerHTML = '<div class="empty">找不到这个合集。</div>';
+      return;
+    }
+
+    var list = Store.articles({ collection: c.id });
+    elKicker.textContent = '合集';
+    elTitle.textContent = c.title;
+    elSub.textContent = list.length + ' 节' + (c.desc ? ' · ' + c.desc : '');
+    document.title = c.title;
+
+    if (Auth.isLoggedIn()) {
+      elActions.innerHTML =
+        '<a class="btn btn-sm" href="edit.html?coll=' + encodeURIComponent(c.id) + '">＋ 写新节</a>';
+    }
+
+    if (!list.length) {
+      elBody.innerHTML = '<div class="empty">这个合集还没有小节。</div>';
+      return;
+    }
+
+    elBody.innerHTML = '<div class="vol"><div class="vol-head"><h3>小节</h3>' +
+      '<span class="n">' + list.length + ' 节 · 按序号排列</span></div>' +
+      '<ol class="toc-list">' + list.map(function (a, i) {
+        return row(a, i, a.part == null ? i + 1 : a.part);
+      }).join('') + '</ol></div>';
+
+    // 从第一节开始读
+    var first = list[0];
+    elActions.innerHTML += '<a class="btn btn-sm btn-primary" href="read.html?a=' +
+      encodeURIComponent(first.id) + '">从第一节读起</a>';
+  }
+
+  async function boot() {
+    if (!window.SITE || !SITE.indexGistId) {
+      Shell.mount({ current: t === 'coll' ? 'loose' : 'books' });
+      elNotice.innerHTML = '<div class="notice">站点还没初始化：先打开 <a href="setup.html">setup.html</a>。</div>';
+      return;
+    }
+
+    await Auth.restore().catch(function () { return false; });
+    Shell.mount({ current: t === 'coll' ? 'loose' : 'books' });
+
+    elStatus.textContent = '正在读取索引…';
+    try {
+      IDX = await Store.load();
+      Shell.setTitle((IDX.site && IDX.site.title) || '我的博客');
+
+      if (t === 'coll') {
+        var c = Store.collection(id);
+        Shell.setCrumbs([
+          { t: '全部文章', href: 'index.html' },
+          { t: '散章', href: 'shelf.html?t=loose' },
+          { t: c ? c.title : '合集' }
+        ]);
+        renderColl();
+      } else {
+        var b = Store.books().find(function (x) { return x.id === id; });
+        Shell.setCrumbs([
+          { t: '全部文章', href: 'index.html' },
+          { t: '文集', href: 'shelf.html?t=books' },
+          { t: b ? b.title : '文集' }
+        ]);
+        renderBook();
+      }
+      UI.setStatus(elStatus, UI.rateText() || '', '');
+    } catch (e) {
+      elBody.innerHTML = '<div class="empty" style="color:var(--danger)">加载失败：' + UI.esc(e.message) + '</div>';
+    }
+  }
+
+  readParams();
+  boot();
+})();
+</script>
+</body>
+</html>
